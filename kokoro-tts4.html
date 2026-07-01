@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#0B0D12">
+<meta name="color-scheme" content="dark light">
+<title>Kokoro Voice — offline text to speech</title>
+<style>
+  :root{
+    --amber:#FF8A3D;
+    --amber-strong:#FF7324;
+    --teal:#35D6C1;
+    --radius:14px;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Consolas, monospace;
+    --sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  }
+  body[data-theme="dark"]{
+    --bg:#0B0D12; --panel:#14171F; --panel-2:#1B1F29; --line:#282D38;
+    --text:#ECEAE3; --muted:#8B93A3; --shadow: 0 20px 60px -20px rgba(0,0,0,.6);
+  }
+  body[data-theme="light"]{
+    --bg:#F5F1E9; --panel:#FFFFFF; --panel-2:#FBF8F2; --line:#E4DFD3;
+    --text:#1B1A17; --muted:#6B6558; --shadow: 0 20px 50px -25px rgba(30,25,15,.25);
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg); color:var(--text); font-family:var(--sans);
+    min-height:100vh; -webkit-font-smoothing:antialiased;
+    transition:background .25s ease, color .25s ease;
+  }
+  .wrap{max-width:760px; margin:0 auto; padding:28px 20px 60px;}
+  header{
+    display:flex; align-items:flex-start; justify-content:space-between; gap:16px;
+    margin-bottom:22px;
+  }
+  .brand{display:flex; align-items:center; gap:12px;}
+  .mark{
+    width:38px; height:38px; flex:none; border-radius:10px;
+    background:linear-gradient(155deg, var(--amber), var(--amber-strong));
+    display:flex; align-items:center; justify-content:center;
+  }
+  .mark svg{width:20px; height:20px;}
+  h1{font-size:1.15rem; margin:0; letter-spacing:-0.01em; font-weight:700;}
+  .eyebrow{margin:2px 0 0; font-size:.8rem; color:var(--muted);}
+  .header-controls{display:flex; align-items:center; gap:8px; flex:none;}
+  .badge{
+    font-family:var(--mono); font-size:.7rem; padding:6px 10px; border-radius:999px;
+    border:1px solid var(--line); color:var(--muted); white-space:nowrap;
+  }
+  .icon-btn{
+    width:36px; height:36px; border-radius:10px; border:1px solid var(--line);
+    background:var(--panel); color:var(--text); cursor:pointer; font-size:16px;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .icon-btn:hover{border-color:var(--amber);}
+
+  main.panel{
+    background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);
+    padding:22px; box-shadow:var(--shadow);
+  }
+  label{font-size:.75rem; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:600;}
+  textarea{
+    width:100%; min-height:130px; margin-top:8px; resize:vertical;
+    background:var(--panel-2); color:var(--text); border:1px solid var(--line);
+    border-radius:10px; padding:14px; font-size:15px; line-height:1.5; font-family:var(--sans);
+  }
+  textarea:focus, select:focus, input:focus, button:focus-visible{
+    outline:2px solid var(--amber); outline-offset:2px;
+  }
+  .char-count{text-align:right; font-family:var(--mono); font-size:.72rem; color:var(--muted); margin-top:4px;}
+
+  .controls-grid{
+    display:grid; grid-template-columns:1.3fr 1fr 1fr; gap:16px; margin-top:20px;
+  }
+  .control select{
+    width:100%; margin-top:8px; background:var(--panel-2); color:var(--text);
+    border:1px solid var(--line); border-radius:10px; padding:10px 12px; font-size:14px;
+  }
+  .control .row{display:flex; align-items:baseline; justify-content:space-between;}
+  .control .val{font-family:var(--mono); color:var(--amber); font-size:.75rem;}
+  input[type="range"]{
+    width:100%; margin-top:14px; accent-color:var(--amber); height:4px;
+  }
+
+  .visualizer-wrap{
+    margin-top:20px; border:1px solid var(--line); border-radius:10px;
+    background:var(--panel-2); padding:6px 10px;
+  }
+  #visualizer{width:100%; height:64px; display:block;}
+
+  .action-row{display:flex; gap:10px; margin-top:18px; flex-wrap:wrap;}
+  .btn{
+    border:none; border-radius:10px; padding:12px 18px; font-size:14.5px; font-weight:600;
+    cursor:pointer; display:inline-flex; align-items:center; gap:8px; font-family:var(--sans);
+    transition:transform .08s ease, opacity .15s ease;
+  }
+  .btn:active{transform:scale(.98);}
+  .btn:disabled{opacity:.45; cursor:not-allowed;}
+  .btn.primary{background:var(--amber); color:#1A1000;}
+  .btn.primary:hover:not(:disabled){background:var(--amber-strong);}
+  .btn.secondary{background:var(--panel-2); color:var(--text); border:1px solid var(--line);}
+  .btn.secondary:hover:not(:disabled){border-color:var(--teal); color:var(--teal);}
+  .btn.ghost{background:transparent; color:var(--muted); border:1px solid var(--line);}
+  .btn.ghost:hover:not(:disabled){color:var(--text); border-color:var(--text);}
+
+  .progress-wrap{margin-top:16px; display:flex; align-items:center; gap:10px;}
+  .progress-wrap.is-hidden{display:none !important;}
+  .progress-track{
+    flex:1; height:7px; border-radius:99px; background:var(--panel-2); border:1px solid var(--line); overflow:hidden;
+  }
+  .progress-fill{height:100%; width:0%; background:linear-gradient(90deg, var(--teal), var(--amber)); transition:width .2s ease;}
+  .progress-fill.indeterminate{
+    width:30% !important; transition:none;
+    animation:indet-slide 1.1s ease-in-out infinite;
+  }
+  @keyframes indet-slide{
+    0%{transform:translateX(-100%);}
+    100%{transform:translateX(333%);}
+  }
+  .progress-label{font-family:var(--mono); font-size:.72rem; color:var(--muted); width:64px; text-align:right;}
+
+  .status-line{margin:14px 0 0; font-size:.85rem; color:var(--muted); min-height:1.2em;}
+  .status-line.err{color:#FF6B6B;}
+
+  footer.info-panel{
+    margin-top:16px; border:1px solid var(--line); border-radius:var(--radius);
+    background:var(--panel); padding:14px 18px; font-size:.82rem;
+  }
+  .info-row{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:7px 0; border-bottom:1px dashed var(--line);
+  }
+  .info-row:last-child{border-bottom:none;}
+  .info-row span:first-child{color:var(--muted);}
+  .info-row span:nth-child(2){font-family:var(--mono);}
+  .link-btn{
+    background:none; border:none; color:var(--teal); font-family:var(--sans); font-size:.78rem;
+    cursor:pointer; padding:0; margin-left:10px; text-decoration:underline;
+  }
+  .pref-toggle{display:flex; align-items:center; gap:7px;}
+  .pref-toggle input{width:16px; height:16px; accent-color:var(--amber); margin:0;}
+  .pref-toggle label{font-family:var(--sans); color:var(--text); cursor:pointer;}
+
+  .disclosure{
+    max-width:620px; margin:18px auto 0; font-size:.76rem; color:var(--muted);
+    text-align:center; line-height:1.5;
+  }
+
+  @media (max-width:640px){
+    .controls-grid{grid-template-columns:1fr;}
+    header{flex-direction:column;}
+    .header-controls{align-self:flex-end;}
+    .action-row .btn{flex:1; justify-content:center;}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .btn, .progress-fill{transition:none;}
+    .progress-fill.indeterminate{animation:none; width:50% !important;}
+  }
+</style>
+</head>
+<body data-theme="dark">
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <div class="mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#1A1000" stroke-width="2.4" stroke-linecap="round">
+          <path d="M3 12h2l2-7 3 14 3-11 2 7h6"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Kokoro Voice</h1>
+        <p class="eyebrow">Offline neural text-to-speech, entirely in your browser</p>
+      </div>
+    </div>
+    <div class="header-controls">
+      <span class="badge" id="backendBadge">Backend: —</span>
+      <button class="icon-btn" id="themeToggle" aria-label="Toggle dark or light theme" title="Toggle theme">☀️</button>
+    </div>
+  </header>
+
+  <main class="panel">
+    <section>
+      <label for="textInput">Text to speak</label>
+      <textarea id="textInput" maxlength="5000" placeholder="Type or paste what you want spoken aloud…"></textarea>
+      <div class="char-count"><span id="charCount">0</span> / 5000</div>
+    </section>
+
+    <section class="controls-grid">
+      <div class="control">
+        <label for="voiceSelect">Voice</label>
+        <select id="voiceSelect"></select>
+      </div>
+      <div class="control">
+        <div class="row"><label for="speedSlider">Speed</label><span class="val" id="speedVal">1.00×</span></div>
+        <input type="range" id="speedSlider" min="0.5" max="2" step="0.05" value="1">
+      </div>
+      <div class="control">
+        <div class="row"><label for="pitchSlider">Pitch</label><span class="val" id="pitchVal">0 st</span></div>
+        <input type="range" id="pitchSlider" min="-12" max="12" step="1" value="0">
+      </div>
+    </section>
+
+    <div class="visualizer-wrap">
+      <canvas id="visualizer"></canvas>
+    </div>
+
+    <div class="action-row">
+      <button class="btn primary" id="speakBtn">▶ Speak</button>
+      <button class="btn ghost" id="stopBtn" disabled>■ Stop</button>
+      <button class="btn secondary" id="downloadBtn" disabled>⭳ Download WAV</button>
+    </div>
+
+    <div class="progress-wrap is-hidden" id="progressWrap">
+      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+      <div class="progress-label" id="progressLabel">0%</div>
+    </div>
+
+    <p class="status-line" id="statusLine">Checking for a cached model…</p>
+  </main>
+
+  <footer class="info-panel">
+    <div class="info-row">
+      <span>Prefer WASM</span>
+      <span class="pref-toggle">
+        <input type="checkbox" id="forceWasmToggle">
+        <label for="forceWasmToggle">more reliable on phones</label>
+      </span>
+    </div>
+    <div class="info-row"><span>Model status</span><span id="modelStatus">Not loaded</span></div>
+    <div class="info-row"><span>Compute backend</span><span id="infoBackend">—</span></div>
+    <div class="info-row"><span>Precision</span><span id="infoDtype">—</span></div>
+    <div class="info-row"><span>Cache used</span><span><span id="cacheSize">0 MB</span><button class="link-btn" id="clearCacheBtn">Clear cache</button></span></div>
+  </footer>
+
+  <p class="disclosure">
+    Runs the open-weight Kokoro-82M model (<span style="font-family:var(--mono)">onnx-community/Kokoro-82M-v1.0-ONNX</span>)
+    entirely client-side via the <span style="font-family:var(--mono)">kokoro-js</span> runtime. Model weights stream from
+    Hugging Face on first use (typically 90&nbsp;MB on WASM/int8, up to ~330&nbsp;MB on WebGPU/fp32) and are cached by your
+    browser for offline reuse. Nothing you type ever leaves your device. WebGPU on phones (especially iOS Safari) can be
+    slow or unstable for a 330&nbsp;MB fp32 model — "Prefer WASM" avoids that at the cost of a smaller, slightly lower
+    quality voice model.
+  </p>
+</div>
+
+
+<script type="module">
+import { KokoroTTS } from "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
+
+const MODEL_ID = "onnx-community/Kokoro-82M-v1.0-ONNX";
+const CACHE_NAMES = ["transformers-cache", "kokoro-voices"];
+
+// Every English-speaking female voice shipped with Kokoro-82M v1.0 (American + British),
+// labelled with the model card's own quality grades, best first within each region.
+// Note: Kokoro's grading scale tops out at "A" — there is no "A+" tier. af_heart (A)
+// and af_bella (A-) are the only two voices at that top tier, in either region.
+const VOICE_GROUPS = [
+  {
+    region: "American English — Female",
+    voices: [
+      { id: "af_heart",   label: "Heart",   grade: "A"  },
+      { id: "af_bella",   label: "Bella",   grade: "A-" },
+      { id: "af_nicole",  label: "Nicole",  grade: "B-" },
+      { id: "af_aoede",   label: "Aoede",   grade: "C+" },
+      { id: "af_kore",    label: "Kore",    grade: "C+" },
+      { id: "af_sarah",   label: "Sarah",   grade: "C+" },
+      { id: "af_alloy",   label: "Alloy",   grade: "C"  },
+      { id: "af_nova",    label: "Nova",    grade: "C"  },
+      { id: "af_sky",     label: "Sky",     grade: "C-" },
+      { id: "af_jessica", label: "Jessica", grade: "D"  },
+      { id: "af_river",   label: "River",   grade: "D"  },
+    ],
+  },
+  {
+    region: "British English — Female",
+    voices: [
+      { id: "bf_emma",     label: "Emma",     grade: "B-" },
+      { id: "bf_isabella", label: "Isabella", grade: "C"  },
+      { id: "bf_alice",    label: "Alice",    grade: "D"  },
+      { id: "bf_lily",     label: "Lily",     grade: "D"  },
+    ],
+  },
+];
+const ALL_VOICES = VOICE_GROUPS.flatMap(g => g.voices);
+
+const $ = (id) => document.getElementById(id);
+const textInput = $("textInput"), charCount = $("charCount"), voiceSelect = $("voiceSelect"),
+      speedSlider = $("speedSlider"), speedVal = $("speedVal"),
+      pitchSlider = $("pitchSlider"), pitchVal = $("pitchVal"),
+      speakBtn = $("speakBtn"), stopBtn = $("stopBtn"), downloadBtn = $("downloadBtn"),
+      progressWrap = $("progressWrap"), progressFill = $("progressFill"), progressLabel = $("progressLabel"),
+      statusLine = $("statusLine"), modelStatus = $("modelStatus"), infoBackend = $("infoBackend"),
+      infoDtype = $("infoDtype"), cacheSize = $("cacheSize"), clearCacheBtn = $("clearCacheBtn"),
+      backendBadge = $("backendBadge"), themeToggle = $("themeToggle"), forceWasmToggle = $("forceWasmToggle"),
+      vizCanvas = $("visualizer");
+const vizCtx = vizCanvas.getContext("2d");
+
+let tts = null, device = null, dtype = null;
+let audioCtx = null, currentSource = null, analyser = null, rafId = null;
+let lastBlob = null, modelLoadPromise = null;
+
+// ---------------- Theme ----------------
+function initTheme(){
+  const saved = localStorage.getItem("kokoro-theme");
+  const theme = saved || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+  document.body.dataset.theme = theme;
+  themeToggle.textContent = theme === "dark" ? "☀️" : "🌙";
+}
+themeToggle.addEventListener("click", () => {
+  const next = document.body.dataset.theme === "dark" ? "light" : "dark";
+  document.body.dataset.theme = next;
+  localStorage.setItem("kokoro-theme", next);
+  themeToggle.textContent = next === "dark" ? "☀️" : "🌙";
+  drawIdle();
+});
+initTheme();
+
+// ---------------- Voices ----------------
+function populateVoices(){
+  for (const group of VOICE_GROUPS){
+    const optgroup = document.createElement("optgroup");
+    optgroup.label = group.region;
+    for (const v of group.voices){
+      const opt = document.createElement("option");
+      opt.value = v.id;
+      opt.textContent = `${v.label} — grade ${v.grade}`;
+      optgroup.appendChild(opt);
+    }
+    voiceSelect.appendChild(optgroup);
+  }
+  const saved = localStorage.getItem("kokoro-voice");
+  if (saved && ALL_VOICES.some(v => v.id === saved)) voiceSelect.value = saved;
+}
+populateVoices();
+voiceSelect.addEventListener("change", () => localStorage.setItem("kokoro-voice", voiceSelect.value));
+
+// ---------------- Sliders ----------------
+function restoreSlider(el, key, fallback){
+  const saved = localStorage.getItem(key);
+  el.value = saved !== null ? saved : fallback;
+}
+restoreSlider(speedSlider, "kokoro-speed", "1");
+restoreSlider(pitchSlider, "kokoro-pitch", "0");
+speedVal.textContent = `${parseFloat(speedSlider.value).toFixed(2)}×`;
+pitchVal.textContent = `${pitchSlider.value > 0 ? "+" : ""}${pitchSlider.value} st`;
+
+speedSlider.addEventListener("input", () => {
+  speedVal.textContent = `${parseFloat(speedSlider.value).toFixed(2)}×`;
+  localStorage.setItem("kokoro-speed", speedSlider.value);
+});
+pitchSlider.addEventListener("input", () => {
+  const v = parseInt(pitchSlider.value, 10);
+  pitchVal.textContent = `${v > 0 ? "+" : ""}${v} st`;
+  localStorage.setItem("kokoro-pitch", pitchSlider.value);
+});
+
+textInput.addEventListener("input", () => { charCount.textContent = textInput.value.length; });
+
+// ---------------- Status / progress ----------------
+function setStatus(text, isErr=false){
+  statusLine.textContent = text;
+  statusLine.classList.toggle("err", !!isErr);
+}
+function formatBytesShort(bytes){
+  const mb = bytes / (1024*1024);
+  return mb >= 1024 ? `${(mb/1024).toFixed(2)} GB` : `${mb.toFixed(1)} MB`;
+}
+// Deterministic: we know total bytes, show a real percentage.
+function setProgressPercent(pct){
+  progressWrap.classList.remove("is-hidden");
+  progressFill.classList.remove("indeterminate");
+  const clamped = Math.max(0, Math.min(100, pct));
+  progressFill.style.width = `${clamped}%`;
+  progressLabel.textContent = `${Math.round(clamped)}%`;
+}
+// Indeterminate: total bytes unknown (CDN didn't expose Content-Length), so
+// show a moving stripe plus a live "X MB downloaded" counter instead of a
+// misleading, frozen 0%.
+function setProgressIndeterminate(loadedBytes){
+  progressWrap.classList.remove("is-hidden");
+  progressFill.classList.add("indeterminate");
+  progressLabel.textContent = formatBytesShort(loadedBytes);
+}
+function hideProgress(){
+  progressWrap.classList.add("is-hidden");
+  progressFill.classList.remove("indeterminate");
+  progressFill.style.width = "0%";
+  progressLabel.textContent = "0%";
+}
+
+// ---------------- Backend detection ----------------
+// WebGPU on iOS/iPadOS Safari is new, inconsistent, and the fp32 model it
+// requires is ~330 MB — a lot for a phone GPU. In practice that combination
+// can hang or take an extremely long time on generate() with no error at
+// all, which is almost certainly what you hit. So: default to WASM on
+// iOS/iPadOS, and let anyone override it via the "Prefer WASM" toggle.
+function isLikelyIOS(){
+  const ua = navigator.userAgent || "";
+  const isIOSUA = /iPad|iPhone|iPod/.test(ua);
+  const isIPadOSAsMac = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+  return isIOSUA || isIPadOSAsMac;
+}
+function initBackendPref(){
+  const saved = localStorage.getItem("kokoro-force-wasm");
+  forceWasmToggle.checked = saved !== null ? saved === "1" : isLikelyIOS();
+}
+forceWasmToggle.addEventListener("change", () => {
+  localStorage.setItem("kokoro-force-wasm", forceWasmToggle.checked ? "1" : "0");
+  const wantsWasm = forceWasmToggle.checked;
+  if (tts && ((wantsWasm && device !== "wasm") || (!wantsWasm && device === "wasm" && navigator.gpu))){
+    tts = null; modelLoadPromise = null;
+    modelStatus.textContent = "Not loaded (backend preference changed)";
+    setStatus("Backend preference changed — the model will reload on your next Speak.");
+  }
+});
+initBackendPref();
+
+async function detectBackend(){
+  if (forceWasmToggle.checked) return { device: "wasm", dtype: "q8" };
+  if (navigator.gpu){
+    try{
+      const adapter = await navigator.gpu.requestAdapter();
+      if (adapter) return { device: "webgpu", dtype: "fp32" };
+    }catch{ /* fall through to wasm */ }
+  }
+  return { device: "wasm", dtype: "q8" };
+}
+
+// ---------------- Model loading ----------------
+// Builds a progress_callback for KokoroTTS.from_pretrained. Because different
+// CDNs/files don't always expose Content-Length, we can't assume every file's
+// total is known — so we report a real percentage when possible, and fall
+// back to a live downloaded-bytes counter (never a stuck 0%) otherwise.
+function makeProgressHandler(onUpdate){
+  const files = new Map();
+  return (e) => {
+    if (!e || !e.file) return;
+    if (e.status === "initiate"){
+      files.set(e.file, { loaded: 0, total: 0 });
+    } else if (e.status === "progress" || e.status === "download"){
+      files.set(e.file, { loaded: e.loaded || 0, total: e.total || 0 });
+    } else if (e.status === "done"){
+      const cur = files.get(e.file) || {};
+      const t = cur.total || cur.loaded || 1;
+      files.set(e.file, { loaded: t, total: t });
+    }
+    let loaded = 0, total = 0, allKnown = true;
+    for (const p of files.values()){
+      loaded += p.loaded;
+      if (p.total) total += p.total; else allKnown = false;
+    }
+    onUpdate({
+      loadedBytes: loaded,
+      percent: (allKnown && total > 0) ? (loaded / total) * 100 : null,
+    });
+  };
+}
+function progressUpdate({ loadedBytes, percent }){
+  if (percent !== null) setProgressPercent(percent);
+  else setProgressIndeterminate(loadedBytes);
+}
+
+async function ensureModel(){
+  if (tts) return tts;
+  if (modelLoadPromise) return modelLoadPromise;
+
+  modelLoadPromise = (async () => {
+    speakBtn.disabled = true;
+    setStatus("Detecting compute backend…");
+    const backend = await detectBackend();
+    device = backend.device; dtype = backend.dtype;
+    infoBackend.textContent = device === "webgpu" ? "WebGPU" : "WASM";
+    infoDtype.textContent = dtype;
+    backendBadge.textContent = `Backend: ${device === "webgpu" ? "WebGPU" : "WASM"}`;
+
+    try{
+      setStatus("Downloading model files… this can take a minute on first run.");
+      modelStatus.textContent = "Downloading…";
+      setProgressIndeterminate(0);
+      tts = await KokoroTTS.from_pretrained(MODEL_ID, {
+        dtype, device, progress_callback: makeProgressHandler(progressUpdate),
+      });
+    }catch(err){
+      if (device === "webgpu"){
+        console.warn("WebGPU init failed, falling back to WASM:", err);
+        setStatus("WebGPU didn't work on this device — falling back to WASM…");
+        device = "wasm"; dtype = "q8";
+        infoBackend.textContent = "WASM (fallback)"; infoDtype.textContent = dtype;
+        backendBadge.textContent = "Backend: WASM";
+        setProgressIndeterminate(0);
+        tts = await KokoroTTS.from_pretrained(MODEL_ID, {
+          dtype, device, progress_callback: makeProgressHandler(progressUpdate),
+        });
+      } else {
+        hideProgress();
+        modelStatus.textContent = "Failed to load";
+        setStatus(`Couldn't load the model: ${friendlyError(err)}`, true);
+        speakBtn.disabled = false;
+        modelLoadPromise = null;
+        throw err;
+      }
+    }
+
+    setProgressPercent(100);
+    setTimeout(hideProgress, 500);
+
+    // ONNX Runtime typically pays a one-time "compile this graph into
+    // executable code" cost on its *first* forward pass, not at load time —
+    // so without this, that cost would silently land on the user's first
+    // Speak click and look exactly like a hang. Pay it now instead, while
+    // "loading" is still the expected, communicated state. If it times out
+    // we don't fail the whole load — we just let the cost land on the first
+    // real Speak instead, same as before this change.
+    setStatus("Warming up the voice engine (one-time, first run only)…");
+    modelStatus.textContent = "Warming up…";
+    try{
+      await withTimeout(tts.generate("Hi.", { voice: "af_heart", speed: 1 }), 180000, "warm-up timed out");
+    }catch(warmErr){
+      console.warn("Voice engine warm-up didn't finish in time — the cost will land on your first Speak instead:", warmErr);
+    }
+
+    setStatus("Ready.");
+    modelStatus.textContent = "Loaded — cached for offline use";
+    speakBtn.disabled = false;
+    refreshCacheSize();
+    return tts;
+  })();
+
+  return modelLoadPromise;
+}
+
+// Warm-start silently if a model is already cached from a previous visit.
+(async () => {
+  try{
+    let anyCached = false;
+    for (const name of CACHE_NAMES){
+      if (await caches.has(name)){ anyCached = true; break; }
+    }
+    if (anyCached){
+      setStatus("Found a cached model — loading from disk…");
+      await ensureModel();
+    } else {
+      setStatus("Ready. The model downloads on your first tap of Speak.");
+    }
+  }catch{
+    setStatus("Ready. The model downloads on your first tap of Speak.");
+  }
+  refreshCacheSize();
+})();
+
+// ---------------- WAV encoding ----------------
+function audioBufferToWavBlob(buffer){
+  const numCh = buffer.numberOfChannels, sampleRate = buffer.sampleRate;
+  const length = buffer.length * numCh * 2 + 44;
+  const out = new ArrayBuffer(length);
+  const view = new DataView(out);
+  const writeStr = (offset, str) => { for (let i=0;i<str.length;i++) view.setUint8(offset+i, str.charCodeAt(i)); };
+  writeStr(0,"RIFF"); view.setUint32(4, length-8, true); writeStr(8,"WAVE");
+  writeStr(12,"fmt "); view.setUint32(16,16,true); view.setUint16(20,1,true);
+  view.setUint16(22,numCh,true); view.setUint32(24,sampleRate,true);
+  view.setUint32(28, sampleRate*numCh*2, true); view.setUint16(32, numCh*2, true); view.setUint16(34,16,true);
+  writeStr(36,"data"); view.setUint32(40, length-44, true);
+  const chData = []; for (let c=0;c<numCh;c++) chData.push(buffer.getChannelData(c));
+  let offset = 44;
+  for (let i=0;i<buffer.length;i++){
+    for (let c=0;c<numCh;c++){
+      const s = Math.max(-1, Math.min(1, chData[c][i]));
+      view.setInt16(offset, s < 0 ? s*0x8000 : s*0x7FFF, true);
+      offset += 2;
+    }
+  }
+  return new Blob([out], { type: "audio/wav" });
+}
+
+// Kokoro has no native pitch control, so pitch is applied as a client-side
+// resample (like changing a turntable's speed) rendered offline so the
+// downloaded file matches what you hear.
+async function applyPitch(wavBlob, semitones){
+  if (!semitones) return wavBlob;
+  audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+  const arr = await wavBlob.arrayBuffer();
+  const buf = await audioCtx.decodeAudioData(arr);
+  const rate = Math.pow(2, semitones/12);
+  const outLength = Math.max(1, Math.ceil(buf.length / rate));
+  const offlineCtx = new OfflineAudioContext(buf.numberOfChannels, outLength, buf.sampleRate);
+  const src = offlineCtx.createBufferSource();
+  src.buffer = buf;
+  src.detune.value = semitones * 100;
+  src.connect(offlineCtx.destination);
+  src.start();
+  const rendered = await offlineCtx.startRendering();
+  return audioBufferToWavBlob(rendered);
+}
+
+// ---------------- Visualizer ----------------
+function resizeCanvas(){
+  const rect = vizCanvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  vizCanvas.width = Math.max(1, rect.width * dpr);
+  vizCanvas.height = Math.max(1, rect.height * dpr);
+}
+window.addEventListener("resize", () => { resizeCanvas(); if (!analyser) drawIdle(); });
+
+function cssVar(name){ return getComputedStyle(document.body).getPropertyValue(name).trim(); }
+
+function drawIdle(){
+  resizeCanvas();
+  const w = vizCanvas.width, h = vizCanvas.height;
+  vizCtx.clearRect(0,0,w,h);
+  vizCtx.strokeStyle = cssVar("--line");
+  vizCtx.lineWidth = 2 * (window.devicePixelRatio||1);
+  vizCtx.beginPath();
+  vizCtx.moveTo(0, h/2); vizCtx.lineTo(w, h/2);
+  vizCtx.stroke();
+}
+drawIdle();
+
+function drawFrame(){
+  if (!analyser){ return; }
+  const bufferLen = analyser.frequencyBinCount;
+  const data = new Uint8Array(bufferLen);
+  analyser.getByteTimeDomainData(data);
+  const w = vizCanvas.width, h = vizCanvas.height;
+  vizCtx.clearRect(0,0,w,h);
+  vizCtx.lineWidth = 2.5 * (window.devicePixelRatio||1);
+  vizCtx.strokeStyle = cssVar("--amber");
+  vizCtx.beginPath();
+  const slice = w / bufferLen;
+  let x = 0;
+  for (let i=0;i<bufferLen;i++){
+    const v = data[i] / 128.0;
+    const y = (v*h)/2;
+    if (i===0) vizCtx.moveTo(x,y); else vizCtx.lineTo(x,y);
+    x += slice;
+  }
+  vizCtx.stroke();
+  rafId = requestAnimationFrame(drawFrame);
+}
+
+// ---------------- Playback ----------------
+function stopPlayback(){
+  if (currentSource){ try{ currentSource.stop(); }catch{} currentSource = null; }
+  if (rafId){ cancelAnimationFrame(rafId); rafId = null; }
+  analyser = null;
+  stopBtn.disabled = true;
+  drawIdle();
+}
+
+async function playBlob(blob){
+  audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === "suspended") await audioCtx.resume();
+  const arr = await blob.arrayBuffer();
+  const buf = await audioCtx.decodeAudioData(arr);
+  stopPlayback();
+  const src = audioCtx.createBufferSource();
+  src.buffer = buf;
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 2048;
+  src.connect(analyser);
+  analyser.connect(audioCtx.destination);
+  src.onended = () => { setStatus("Ready."); stopPlayback(); };
+  src.start();
+  currentSource = src;
+  stopBtn.disabled = false;
+  drawFrame();
+}
+
+// ---------------- Speak ----------------
+function withTimeout(promise, ms, message){
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+function friendlyError(err){
+  const msg = err?.message || String(err);
+  if (/load failed|failed to fetch|networkerror|cors/i.test(msg)){
+    return `${msg} — if this page is running inside an embedded preview, outbound network requests are usually blocked there. Try opening the downloaded HTML file directly in a full browser tab instead.`;
+  }
+  if (/taking too long/i.test(msg) && device === "wasm"){
+    return `${msg} WASM inference is usually fast because it runs across multiple CPU threads — but that needs the page to be "cross-origin isolated," which GitHub Pages doesn't support (no custom response headers), so it likely fell back to a single thread here. That's slow, not broken.`;
+  }
+  return msg;
+}
+// WASM without cross-origin isolation (the case on GitHub Pages) runs
+// single-threaded, which can genuinely take a while on a phone CPU —
+// especially the first run, which also pays a one-time warm-up cost. So WASM
+// gets a generous timeout. WebGPU gets a shorter one: if it hasn't produced
+// anything by then it's very likely actually stuck, not just slow, so we
+// stop waiting and fall back to WASM instead of leaving the user hanging.
+async function generateWithWatchdog(text, opts){
+  const tick = startElapsedTicker();
+  try{
+    if (device === "webgpu"){
+      try{
+        return await withTimeout(tts.generate(text, opts), 45000, "Speech generation is taking too long.");
+      }catch(err){
+        console.warn("WebGPU generation stalled or failed, retrying on WASM:", err);
+        setStatus("This device is struggling with WebGPU — retrying on WASM…");
+        tts = null; modelLoadPromise = null;
+        forceWasmToggle.checked = true;
+        localStorage.setItem("kokoro-force-wasm", "1");
+        await ensureModel();
+        tick.reset();
+        return await withTimeout(tts.generate(text, opts), 180000, "Speech generation is still taking too long on WASM.");
+      }
+    }
+    return await withTimeout(tts.generate(text, opts), 180000, "Speech generation is taking too long.");
+  } finally {
+    tick.stop();
+  }
+}
+// Live "Generating speech… (Ns)" ticker so a long-but-working WASM run
+// doesn't read as a frozen page.
+function startElapsedTicker(){
+  let seconds = 0;
+  let handle = setInterval(() => {
+    seconds += 1;
+    if (seconds >= 30 && device === "wasm"){
+      setStatus(`Generating speech… (${seconds}s) — first run on a phone can take a minute, this is normal.`);
+    } else {
+      setStatus(`Generating speech… (${seconds}s)`);
+    }
+  }, 1000);
+  return {
+    reset(){ seconds = 0; },
+    stop(){ clearInterval(handle); },
+  };
+}
+
+async function speak(){
+  const text = textInput.value.trim();
+  if (!text){ setStatus("Type something first."); textInput.focus(); return; }
+  hideProgress(); // never let a stale model-download bar linger into generation
+  speakBtn.disabled = true; downloadBtn.disabled = true;
+  try{
+    await ensureModel();
+    hideProgress();
+    setStatus("Generating speech…");
+    const voice = voiceSelect.value;
+    const speed = parseFloat(speedSlider.value);
+    const pitch = parseInt(pitchSlider.value, 10);
+    const audio = await generateWithWatchdog(text, { voice, speed });
+    let blob = audio.toBlob();
+    if (pitch !== 0){
+      setStatus("Shaping pitch…");
+      blob = await applyPitch(blob, pitch);
+    }
+    lastBlob = blob;
+    downloadBtn.disabled = false;
+    setStatus("Playing…");
+    await playBlob(blob);
+  }catch(err){
+    console.error(err);
+    setStatus(`Something went wrong: ${friendlyError(err)}`, true);
+  }finally{
+    speakBtn.disabled = false;
+  }
+}
+// Priming the AudioContext here — synchronously, inside the click handler —
+// matters specifically on iOS Safari. speak() is async and can take a long
+// time (model load, generation), and by the time playBlob() gets around to
+// resuming the context, iOS may no longer consider it tied to the original
+// tap, leaving it silently suspended with no error. Resuming it immediately,
+// before any of that async work starts, avoids the problem.
+speakBtn.addEventListener("click", () => {
+  audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === "suspended") audioCtx.resume();
+  speak();
+});
+stopBtn.addEventListener("click", () => { stopPlayback(); setStatus("Stopped."); });
+
+downloadBtn.addEventListener("click", () => {
+  if (!lastBlob) return;
+  const url = URL.createObjectURL(lastBlob);
+  const a = document.createElement("a");
+  const voice = voiceSelect.value;
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  a.href = url; a.download = `kokoro-${voice}-${stamp}.wav`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+});
+
+// ---------------- Cache size ----------------
+function formatBytes(bytes){
+  if (!bytes) return "0 MB";
+  const mb = bytes / (1024*1024);
+  return mb >= 1024 ? `${(mb/1024).toFixed(2)} GB` : `${mb.toFixed(1)} MB`;
+}
+async function refreshCacheSize(){
+  try{
+    let total = 0;
+    for (const name of CACHE_NAMES){
+      if (!(await caches.has(name))) continue;
+      const cache = await caches.open(name);
+      const keys = await cache.keys();
+      for (const req of keys){
+        const res = await cache.match(req);
+        if (res){ const b = await res.blob(); total += b.size; }
+      }
+    }
+    cacheSize.textContent = formatBytes(total);
+  }catch{
+    cacheSize.textContent = "unavailable";
+  }
+}
+
+clearCacheBtn.addEventListener("click", async () => {
+  if (!confirm("Delete the cached model? You'll need to re-download it next time.")) return;
+  for (const name of CACHE_NAMES){ try{ await caches.delete(name); }catch{} }
+  tts = null; modelLoadPromise = null;
+  modelStatus.textContent = "Not loaded";
+  infoBackend.textContent = "—"; infoDtype.textContent = "—"; backendBadge.textContent = "Backend: —";
+  setStatus("Cache cleared. The model will download again next time you hit Speak.");
+  refreshCacheSize();
+});
+</script>
+</body>
+</html>
